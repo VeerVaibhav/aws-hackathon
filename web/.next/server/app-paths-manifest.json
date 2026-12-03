@@ -1,0 +1,9 @@
+{
+  "/_not-found/page": "app/_not-found/page.js",
+  "/_global-error/page": "app/_global-error/page.js",
+  "/onboarding/page": "app/onboarding/page.js",
+  "/page": "app/page.js",
+  "/search/page": "app/search/page.js",
+  "/store/[slug]/manage/page": "app/store/[slug]/manage/page.js",
+  "/store/[slug]/page": "app/store/[slug]/page.js"
+}

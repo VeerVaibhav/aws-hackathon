@@ -1,0 +1,104 @@
+# Implementation Plan
+
+- [x] 1. Write bug condition exploration test
+  - **Property 1: Bug Condition** - Hardcoded URL Generation Fails
+  - **CRITICAL**: This test MUST FAIL on unfixed code - failure confirms the bug exists
+  - **DO NOT attempt to fix the test or the code when it fails**
+  - **NOTE**: This test encodes the expected behavior - it will validate the fix when it passes after implementation
+  - **GOAL**: Surface counterexamples that demonstrate the bug exists
+  - **Scoped PBT Approach**: For deterministic bugs, scope the property to the concrete failing case(s) to ensure reproducibility
+  - Test that storefront URLs generated with hardcoded `baazarai.app` domain fail to load (from Bug Condition in design)
+  - Test contexts: publish_shop, display_shop_url, copy_shop_url, open_shop_url
+  - Verify that `STORE_BASE_URL` in `shared/constants.js` equals `'https://baazarai.app/store'`
+  - Verify that generated URLs contain `baazarai.app` domain
+  - Attempt to access generated URLs and document failures (DNS error, 404, connection refused)
+  - Test mobile app publish flow: publish shop → observe URL → attempt to open → expect failure
+  - Test web onboarding flow: create shop → observe displayed URL → note hardcoded domain
+  - Run test on UNFIXED code
+  - **EXPECTED OUTCOME**: Test FAILS (this is correct - it proves the bug exists)
+  - Document counterexamples found to understand root cause
+  - Mark task complete when test is written, run, and failure is documented
+  - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5_
+
+- [ ] 2. Write preservation property tests (BEFORE implementing fix)
+  - **Property 2: Preservation** - URL Format and Logic Unchanged
+  - **IMPORTANT**: Follow observation-first methodology
+  - Observe behavior on UNFIXED code for non-buggy inputs
+  - Write property-based tests capturing observed behavior patterns from Preservation Requirements
+  - Property-based testing generates many test cases for stronger guarantees
+  - Test URL format remains `{base_url}/store/{slug}` (3.1)
+  - Test slugification logic: lowercase, hyphens for spaces, remove special characters (3.4)
+  - Test template selection and rendering work correctly (3.2, 3.3)
+  - Test environment variable fallback pattern: EXPO_PUBLIC → NEXT_PUBLIC → base → default (3.5)
+  - Generate random shop names and verify slugification produces consistent results
+  - Test shop creation with different templates (grid, list, dark) and verify template is saved
+  - Test that other constants (BACKEND_URL, SUPABASE_URL) remain unchanged
+  - Run tests on UNFIXED code
+  - **EXPECTED OUTCOME**: Tests PASS (this confirms baseline behavior to preserve)
+  - Mark task complete when tests are written, run, and passing on unfixed code
+  - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5_
+
+- [ ] 3. Fix storefront URL generation to use environment variables
+
+  - [ ] 3.1 Update STORE_BASE_URL in shared/constants.js
+    - Replace hardcoded `STORE_BASE_URL: 'https://baazarai.app/store'` with environment-variable-driven pattern
+    - Follow existing multi-fallback pattern: EXPO_PUBLIC → NEXT_PUBLIC → base → default
+    - Use `http://localhost:3001` as default for local development (Next.js dev server port)
+    - Construct full path by appending `/store` to base URL from environment variable
+    - Implementation: `STORE_BASE_URL: (process.env.EXPO_PUBLIC_WEB_BASE_URL || process.env.NEXT_PUBLIC_WEB_BASE_URL || process.env.WEB_BASE_URL || 'http://localhost:3001') + '/store'`
+    - _Bug_Condition: isBugCondition(context) where context.action IN ['publish_shop', 'display_shop_url', 'copy_shop_url', 'open_shop_url'] AND STORE_BASE_URL == 'https://baazarai.app/store'_
+    - _Expected_Behavior: url contains actualDeployedDomain AND url does NOT contain 'baazarai.app' AND url is accessible_
+    - _Preservation: URL format remains {base_url}/store/{slug}, slugification logic unchanged, template rendering unchanged, environment variable fallback pattern preserved_
+    - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.5, 3.1, 3.4, 3.5_
+
+  - [ ] 3.2 Add WEB_BASE_URL environment variables to .env.example
+    - Add three new environment variables: WEB_BASE_URL, NEXT_PUBLIC_WEB_BASE_URL, EXPO_PUBLIC_WEB_BASE_URL
+    - Add comments explaining this is for storefront URL generation
+    - Set default value to `http://localhost:3001` for development
+    - Add note that production should set this to Vercel deployment URL (e.g., `https://baazarai.vercel.app`)
+    - _Requirements: 2.1, 2.5_
+
+  - [ ] 3.3 Update web onboarding page to use dynamic URL
+    - File: `web/src/app/onboarding/page.tsx`
+    - Replace hardcoded `baazarai.app/store/{slug}` strings with dynamic URL construction
+    - Define STORE_BASE_URL constant at top of file using `process.env.NEXT_PUBLIC_WEB_BASE_URL`
+    - Update step 2 (line ~141): replace hardcoded string with `{STORE_BASE_URL}/{slug}`
+    - Update step 5 (line ~189): replace hardcoded string with `{STORE_BASE_URL}/{liveSlug}`
+    - Ensure displayed URL includes protocol (https:// or http://)
+    - _Requirements: 2.4, 2.5_
+
+  - [ ] 3.4 Verify bug condition exploration test now passes
+    - **Property 1: Expected Behavior** - Dynamic URL Generation Works
+    - **IMPORTANT**: Re-run the SAME test from task 1 - do NOT write a new test
+    - The test from task 1 encodes the expected behavior
+    - When this test passes, it confirms the expected behavior is satisfied
+    - Run bug condition exploration test from step 1
+    - Verify URLs are generated with actual deployed domain (localhost:3001 in dev, Vercel URL in prod)
+    - Verify URLs do NOT contain `baazarai.app` domain
+    - Verify generated URLs are accessible (HTTP 200 or valid page load)
+    - Test in development environment with `NEXT_PUBLIC_WEB_BASE_URL=http://localhost:3001`
+    - Test in production environment with `NEXT_PUBLIC_WEB_BASE_URL=https://baazarai.vercel.app`
+    - Test fallback behavior when environment variables are not set
+    - **EXPECTED OUTCOME**: Test PASSES (confirms bug is fixed)
+    - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.5_
+
+  - [ ] 3.5 Verify preservation tests still pass
+    - **Property 2: Preservation** - URL Format and Logic Unchanged
+    - **IMPORTANT**: Re-run the SAME tests from task 2 - do NOT write new tests
+    - Run preservation property tests from step 2
+    - Verify URL format is still `{base_url}/store/{slug}`
+    - Verify slugification logic produces identical results
+    - Verify template selection and rendering work correctly
+    - Verify environment variable fallback pattern works correctly
+    - Verify other constants (BACKEND_URL, SUPABASE_URL) are unchanged
+    - **EXPECTED OUTCOME**: Tests PASS (confirms no regressions)
+    - Confirm all tests still pass after fix (no regressions)
+    - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5_
+
+- [ ] 4. Checkpoint - Ensure all tests pass
+  - Run all exploration and preservation tests
+  - Verify mobile app publish flow generates functional URLs
+  - Verify web onboarding displays functional URLs
+  - Verify "Copy Link" and "Open Web Page" buttons work correctly
+  - Test in both development and production environments
+  - Ensure all tests pass, ask the user if questions arise
